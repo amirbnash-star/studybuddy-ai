@@ -1,0 +1,25 @@
+node_modules/
+.next/
+dist/
+.turbo/
+*.env.local
+*.env.*.local
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/settings.json
+.idea/
+
+# Build artifacts
+*.tsbuildinfo
+
+# Local SQLite database (memory store)
+*.db
+
+# local tool-call logs
+receipts/
+review-receipts/
