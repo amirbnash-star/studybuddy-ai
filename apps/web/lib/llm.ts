@@ -16,6 +16,8 @@ interface ChatArgs {
   messages: Message[]
   /** Optional screen-share frame as a data URL — attached to the last user turn. */
   image?: string
+  /** Called when the hosted provider fails before producing any text. */
+  onHostedFailure?: () => void
 }
 
 /** Splits "data:image/jpeg;base64,XXXX" into media type + raw base64. */
@@ -117,6 +119,7 @@ export function streamChat(args: ChatArgs): ReadableStream<Uint8Array> {
 
   return new ReadableStream({
     async start(controller) {
+      let gotText = false
       try {
         const stream = client.messages.stream({
           model,
@@ -129,11 +132,15 @@ export function streamChat(args: ChatArgs): ReadableStream<Uint8Array> {
             event.type === 'content_block_delta' &&
             event.delta.type === 'text_delta'
           ) {
+            // Set first: enqueue throws if the student disconnected, and that
+            // reply was still billed, so it must not be refunded
+            gotText = true
             controller.enqueue(enc.encode(event.delta.text))
           }
         }
         controller.close()
       } catch (err) {
+        if (!gotText && args.provider === 'hosted') args.onHostedFailure?.()
         controller.error(err instanceof Error ? err : new Error(String(err)))
       }
     },
