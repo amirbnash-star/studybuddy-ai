@@ -12,6 +12,7 @@ import { buildPlanContext } from '@/lib/plan'
 import { buildWellbeingContext } from '@/lib/wellbeing'
 import { getSettings } from '@/lib/settings'
 import { streamChat } from '@/lib/llm'
+import { consumeHostedMessage, refundHostedMessage } from '@/lib/usage'
 
 const ChatRequestSchema = z.object({
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })),
@@ -40,6 +41,16 @@ export async function POST(req: NextRequest) {
 
   const userId = await resolveUserId()
   const settings = getSettings(userId)
+
+  // Checked before any paid work (embeddings, LLM). BYOK users are never limited.
+  const startedAt = new Date()
+  const quota = settings.provider === 'hosted' ? consumeHostedMessage(userId, startedAt) : null
+  if (quota && !quota.allowed) {
+    return Response.json(
+      { error: 'hosted_limit_reached', limit: quota.limit, resetsAt: quota.resetsAt },
+      { status: 429 },
+    )
+  }
 
   // Retrieve library excerpts relevant to the latest user turn
   const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
@@ -84,9 +95,15 @@ export async function POST(req: NextRequest) {
     system,
     messages,
     image,
+    onHostedFailure: () => refundHostedMessage(userId, startedAt),
   })
 
   return new Response(stream, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      ...(quota && quota.remaining !== null
+        ? { 'X-Hosted-Remaining': String(quota.remaining) }
+        : {}),
+    },
   })
 }

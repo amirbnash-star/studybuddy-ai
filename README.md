@@ -29,4 +29,18 @@ cp .env.example apps/web/.env.local   # add your Clerk, Anthropic and OpenAI key
 pnpm dev
 ```
 
+Run the tests with `pnpm --filter @studybuddy/web test`.
+
+### Hosted message limit
+
+Users without their own key talk to Claude on the deployment's key. `HOSTED_DAILY_MESSAGE_LIMIT` in `apps/web/.env.local` caps how many messages each of them can send per day (UTC):
+
+| Value | Effect |
+|---|---|
+| not set | 30 a day when Clerk is configured, unlimited in local development without Clerk |
+| a whole number | that many messages a day |
+| `0` | users must bring their own key |
+
+Users with their own key are never limited. The cap counts chat messages only. Speech, plans, session summaries and library uploads also use the deployment's keys, so set spending limits with your providers too.
+
 `CLAUDE.md` is the full design document: architecture, roadmap and what is deferred.

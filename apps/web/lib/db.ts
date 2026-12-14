@@ -97,6 +97,13 @@ export function getDb(): DatabaseSync {
 
     CREATE INDEX IF NOT EXISTS room_presence_idx
       ON room_presence (room_code, last_seen);
+
+    CREATE TABLE IF NOT EXISTS hosted_usage (
+      user_id TEXT NOT NULL,
+      day     TEXT NOT NULL,
+      count   INTEGER NOT NULL,
+      PRIMARY KEY (user_id, day)
+    );
   `)
 
   // Idempotent migration: persona column added in Phase 2.5

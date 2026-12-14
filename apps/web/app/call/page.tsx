@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { z } from 'zod'
 import AvatarTile from '@/components/AvatarTile'
 import UserVideoTile from '@/components/UserVideoTile'
 import ChatPanel from '@/components/ChatPanel'
@@ -9,6 +10,12 @@ import ControlBar from '@/components/ControlBar'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { useSpeechSynthesis } from '@/hooks/useSpeechSynthesis'
 import type { CallState, Message } from '@/lib/types'
+
+const LimitSchema = z.object({
+  error: z.literal('hosted_limit_reached'),
+  limit: z.number(),
+  resetsAt: z.string(),
+})
 
 export default function CallPage() {
   const router = useRouter()
@@ -33,6 +40,8 @@ export default function CallPage() {
   const [streamingText, setStreamingText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [screenSharing, setScreenSharing] = useState(false)
+  const [hostedRemaining, setHostedRemaining] = useState<number | null>(null)
+  const [limitNotice, setLimitNotice] = useState<string | null>(null)
 
   const llmAbortRef = useRef<AbortController | null>(null)
   const screenStreamRef = useRef<MediaStream | null>(null)
@@ -113,6 +122,7 @@ export default function CallPage() {
 
   const handlePTTStart = useCallback(() => {
     setError(null)
+    setLimitNotice(null)
 
     // Interrupt avatar mid-speech
     if (callState === 'speaking') {
@@ -161,7 +171,30 @@ export default function CallPage() {
         signal: llmAbortRef.current.signal,
       })
 
+      if (llmRes.status === 429) {
+        const limited = LimitSchema.safeParse(await llmRes.json().catch(() => null))
+        if (limited.success) {
+          const { limit, resetsAt } = limited.data
+          const time = new Date(resetsAt).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+          setHostedRemaining(0)
+          setLimitNotice(
+            limit === 0
+              ? 'Add your own API key to start talking.'
+              : `You've reached today's free message limit (${limit}). It resets at ${time}.`,
+          )
+          setCallState('idle')
+          return
+        }
+      }
+
       if (!llmRes.ok || !llmRes.body) throw new Error('LLM request failed')
+
+      // Absent for BYOK and unlimited deployments
+      const remaining = llmRes.headers.get('X-Hosted-Remaining')
+      setHostedRemaining(remaining === null ? null : Number(remaining))
 
       const reader = llmRes.body.getReader()
       const dec = new TextDecoder()
@@ -263,6 +296,11 @@ export default function CallPage() {
           )}
         </div>
         <div className="flex items-center gap-3">
+          {hostedRemaining !== null && (
+            <span className="text-xs text-gray-400">
+              {hostedRemaining} free {hostedRemaining === 1 ? 'message' : 'messages'} left today
+            </span>
+          )}
           <button
             onClick={toggleScreenShare}
             className={`text-xs font-medium px-3 py-1.5 rounded-lg transition-colors ${
@@ -316,6 +354,25 @@ export default function CallPage() {
       {isListening && (
         <div className="text-sm text-red-400 text-center px-6 animate-pulse" aria-live="polite">
           Recording… release to send
+        </div>
+      )}
+
+      {/* Daily limit — settings open in a new tab so this session isn't lost */}
+      {limitNotice && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 bg-accent/10 border border-accent/30
+                     text-gray-200 text-sm px-4 py-2.5 rounded-xl"
+        >
+          <span>{limitNotice} Your session is still open.</span>
+          <a
+            href="/settings"
+            target="_blank"
+            rel="noopener"
+            className="font-semibold text-accent hover:underline whitespace-nowrap"
+          >
+            Use your own API key
+          </a>
         </div>
       )}
 
