@@ -104,6 +104,16 @@ export function getDb(): DatabaseSync {
       count   INTEGER NOT NULL,
       PRIMARY KEY (user_id, day)
     );
+
+    -- One row per user who has ever subscribed. Free users have no row.
+    CREATE TABLE IF NOT EXISTS user_plans (
+      user_id                TEXT PRIMARY KEY,
+      plan                   TEXT NOT NULL DEFAULT 'free',
+      stripe_customer_id     TEXT,
+      stripe_subscription_id TEXT,
+      subscription_status    TEXT,
+      updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `)
 
   // Idempotent migration: persona column added in Phase 2.5

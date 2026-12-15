@@ -16,6 +16,8 @@ const isProtectedRoute = createRouteMatcher([
   '/api/goals',
   '/api/plan',
   '/api/room',
+  // Not /api/billing/webhook: Stripe calls it without a session
+  '/api/billing/checkout',
 ])
 
 export default clerkMiddleware(async (auth, req) => {

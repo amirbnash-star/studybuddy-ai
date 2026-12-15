@@ -36,6 +36,7 @@ describe('consumeHostedMessage', () => {
     expect(consumeHostedMessage('a', noon)).toMatchObject({ allowed: true, remaining: 0 })
     expect(consumeHostedMessage('a', noon)).toEqual({
       allowed: false,
+      plan: 'free',
       limit: 2,
       remaining: 0,
       resetsAt: '2026-03-02T00:00:00.000Z',

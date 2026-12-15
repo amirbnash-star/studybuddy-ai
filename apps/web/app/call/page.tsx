@@ -15,7 +15,10 @@ const LimitSchema = z.object({
   error: z.literal('hosted_limit_reached'),
   limit: z.number(),
   resetsAt: z.string(),
+  canUpgrade: z.boolean().optional(),
 })
+
+const CheckoutSchema = z.object({ url: z.string().url() })
 
 export default function CallPage() {
   const router = useRouter()
@@ -42,6 +45,8 @@ export default function CallPage() {
   const [screenSharing, setScreenSharing] = useState(false)
   const [hostedRemaining, setHostedRemaining] = useState<number | null>(null)
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
+  const [canUpgrade, setCanUpgrade] = useState(false)
+  const [upgrading, setUpgrading] = useState(false)
 
   const llmAbortRef = useRef<AbortController | null>(null)
   const screenStreamRef = useRef<MediaStream | null>(null)
@@ -74,6 +79,31 @@ export default function CallPage() {
   }, [ttsError])
 
   // ── Screen share (Phase 2.4) ───────────────────────────────────────────────
+
+  // Checkout leaves the page, which ends the call, so save the session summary
+  // first, the same way End Call does. keepalive lets it finish after navigation.
+  const startCheckout = useCallback(async () => {
+    setUpgrading(true)
+    try {
+      const res = await fetch('/api/billing/checkout', { method: 'POST' })
+      const parsed = CheckoutSchema.safeParse(await res.json().catch(() => null))
+      if (!res.ok || !parsed.success) throw new Error('checkout failed')
+      if (messages.length >= 4) {
+        const body = JSON.stringify({ messages })
+        void fetch('/api/memory/summarize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          // Browsers reject keepalive bodies over 64 KB
+          keepalive: body.length < 60_000,
+        }).catch(() => {})
+      }
+      window.location.assign(parsed.data.url)
+    } catch {
+      setError('Could not open checkout. Please try again.')
+      setUpgrading(false)
+    }
+  }, [messages])
 
   const toggleScreenShare = useCallback(async () => {
     if (screenSharing) {
@@ -174,16 +204,17 @@ export default function CallPage() {
       if (llmRes.status === 429) {
         const limited = LimitSchema.safeParse(await llmRes.json().catch(() => null))
         if (limited.success) {
-          const { limit, resetsAt } = limited.data
+          const { limit, resetsAt, canUpgrade: upgradable } = limited.data
           const time = new Date(resetsAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
           })
           setHostedRemaining(0)
+          setCanUpgrade(upgradable === true)
           setLimitNotice(
             limit === 0
               ? 'Add your own API key to start talking.'
-              : `You've reached today's free message limit (${limit}). It resets at ${time}.`,
+              : `You've reached today's message limit (${limit}). It resets at ${time}.`,
           )
           setCallState('idle')
           return
@@ -298,7 +329,7 @@ export default function CallPage() {
         <div className="flex items-center gap-3">
           {hostedRemaining !== null && (
             <span className="text-xs text-gray-400">
-              {hostedRemaining} free {hostedRemaining === 1 ? 'message' : 'messages'} left today
+              {hostedRemaining} {hostedRemaining === 1 ? 'message' : 'messages'} left today
             </span>
           )}
           <button
@@ -365,14 +396,26 @@ export default function CallPage() {
                      text-gray-200 text-sm px-4 py-2.5 rounded-xl"
         >
           <span>{limitNotice} Your session is still open.</span>
-          <a
-            href="/settings"
-            target="_blank"
-            rel="noopener"
-            className="font-semibold text-accent hover:underline whitespace-nowrap"
-          >
-            Use your own API key
-          </a>
+          <div className="flex items-center gap-4">
+            {canUpgrade && (
+              <button
+                onClick={startCheckout}
+                disabled={upgrading}
+                className="font-semibold text-white bg-accent hover:bg-accent/80 disabled:opacity-60
+                           px-3 py-1.5 rounded-lg whitespace-nowrap"
+              >
+                {upgrading ? 'Opening checkout…' : 'Upgrade for more messages'}
+              </button>
+            )}
+            <a
+              href="/settings"
+              target="_blank"
+              rel="noopener"
+              className="font-semibold text-accent hover:underline whitespace-nowrap"
+            >
+              Use your own API key
+            </a>
+          </div>
         </div>
       )}
 

@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.stubEnv('HOSTED_DAILY_MESSAGE_LIMIT', '1')
   vi.stubEnv('OPENAI_API_KEY', '')
   getDb().exec('DELETE FROM hosted_usage; DELETE FROM user_settings')
+  vi.stubEnv('STRIPE_SECRET_KEY', '')
   sdk.fail = false
   sdk.calls = 0
 })
@@ -72,4 +73,14 @@ it('still charges when the student disconnects before the first word', async () 
   await res.body?.cancel()
   await new Promise((r) => setTimeout(r, 20))
   expect((await send()).status).toBe(429)
+})
+
+it('offers an upgrade at the limit only when billing is configured', async () => {
+  await (await send()).text()
+  expect(await (await send()).json()).toMatchObject({ canUpgrade: false })
+
+  vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_fake')
+  vi.stubEnv('STRIPE_PRICE_ID', 'price_test')
+  vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_test')
+  expect(await (await send()).json()).toMatchObject({ canUpgrade: true })
 })

@@ -43,4 +43,18 @@ Users without their own key talk to Claude on the deployment's key. `HOSTED_DAIL
 
 Users with their own key are never limited. The cap counts chat messages only. Speech, plans, session summaries and library uploads also use the deployment's keys, so set spending limits with your providers too.
 
+### Paid plan (Stripe)
+
+When a free user hits the daily limit, the call screen offers an upgrade button that opens Stripe Checkout. Paying users get `PRO_DAILY_MESSAGE_LIMIT` messages a day (100 if not set). Billing stays off until all three Stripe settings are present:
+
+| Variable | Value |
+|---|---|
+| `STRIPE_SECRET_KEY` | secret key from the Stripe dashboard (use a `sk_test_` key until launch) |
+| `STRIPE_PRICE_ID` | the recurring price to sell, e.g. `price_...`. Change the price in Stripe, not in code |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of a webhook endpoint pointing at `/api/billing/webhook` |
+| `APP_URL` | optional public URL used for checkout return links; defaults to the request origin |
+| `PRO_DAILY_MESSAGE_LIMIT` | optional daily cap for paying users |
+
+The webhook endpoint needs the `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted` events. To test locally, run `stripe listen --forward-to localhost:3000/api/billing/webhook` and use the signing secret it prints. Subscribers cannot yet manage or cancel their plan from the app; do that in the Stripe dashboard for now.
+
 `CLAUDE.md` is the full design document: architecture, roadmap and what is deferred.
