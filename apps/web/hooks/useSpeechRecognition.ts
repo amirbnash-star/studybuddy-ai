@@ -44,7 +44,8 @@ export function useSpeechRecognition(): SpeechRecognitionHook {
     }
     const Rec = w.SpeechRecognition ?? w.webkitSpeechRecognition
     if (!Rec) {
-      setError('Add OPENAI_API_KEY to .env.local for voice support (or use Chrome/Edge for browser STT).')
+      // Shown to students, so no setup jargon. Operators: set OPENAI_API_KEY for Whisper STT.
+      setError('Voice input is not available in this browser. Type your message in the chat box instead, or use Chrome or Edge.')
       return
     }
 

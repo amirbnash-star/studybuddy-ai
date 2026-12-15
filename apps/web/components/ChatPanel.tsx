@@ -1,15 +1,40 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
+import { MAX_TYPED_MESSAGE_CHARS, prepareTypedMessage } from '@/lib/compose'
 import type { Message } from '@/lib/types'
 
 interface Props {
   messages: Message[]
   streamingText: string
+  onSend: (text: string) => void
+  canSend: boolean
 }
 
-export default function ChatPanel({ messages, streamingText }: Props) {
+export default function ChatPanel({ messages, streamingText, onSend, canSend }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [draft, setDraft] = useState('')
+
+  const submit = () => {
+    const text = prepareTypedMessage(draft)
+    if (!text || !canSend) return
+    onSend(text)
+    setDraft('')
+  }
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    submit()
+  }
+
+  // Enter sends, Shift+Enter adds a new line (same as most chat apps)
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      submit()
+    }
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -23,7 +48,7 @@ export default function ChatPanel({ messages, streamingText }: Props) {
 
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 text-sm" role="log" aria-live="polite">
         {messages.length === 0 && !streamingText && (
-          <p className="text-gray-600 text-center mt-8">Hold to Talk to start the session.</p>
+          <p className="text-gray-600 text-center mt-8">Hold to Talk or type below to start the session.</p>
         )}
 
         {messages.map((msg, i) => (
@@ -60,6 +85,31 @@ export default function ChatPanel({ messages, streamingText }: Props) {
 
         <div ref={bottomRef} />
       </div>
+
+      <form onSubmit={handleSubmit} className="flex items-end gap-2 p-3 border-t border-white/5">
+        <label htmlFor="chat-input" className="sr-only">
+          Type a message
+        </label>
+        <textarea
+          id="chat-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={handleKeyDown}
+          maxLength={MAX_TYPED_MESSAGE_CHARS}
+          rows={2}
+          placeholder="Type a message…"
+          className="flex-1 resize-none rounded-xl bg-surface-overlay px-3 py-2 text-sm text-gray-200
+                     placeholder:text-gray-600 border border-white/5 focus:outline-none focus:border-accent/50"
+        />
+        <button
+          type="submit"
+          disabled={!canSend || !draft.trim()}
+          className="px-3 py-2 rounded-xl bg-accent hover:bg-accent-hover text-white text-sm font-semibold
+                     disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          Send
+        </button>
+      </form>
     </div>
   )
 }

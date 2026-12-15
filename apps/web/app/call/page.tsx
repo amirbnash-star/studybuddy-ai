@@ -9,6 +9,7 @@ import ChatPanel from '@/components/ChatPanel'
 import ControlBar from '@/components/ControlBar'
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition'
 import { useSpeechSynthesis } from '@/hooks/useSpeechSynthesis'
+import { canSendTyped } from '@/lib/compose'
 import type { CallState, Message } from '@/lib/types'
 
 const LimitSchema = z.object({
@@ -44,6 +45,9 @@ export default function CallPage() {
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
 
   const llmAbortRef = useRef<AbortController | null>(null)
+  // Bumped on every new turn or interrupt. Stopping speech fires the old reply's
+  // onEnd asynchronously; without this check it would reset a newer turn to idle.
+  const turnRef = useRef(0)
   const screenStreamRef = useRef<MediaStream | null>(null)
   const screenVideoRef = useRef<HTMLVideoElement | null>(null)
 
@@ -126,6 +130,7 @@ export default function CallPage() {
 
     // Interrupt avatar mid-speech
     if (callState === 'speaking') {
+      turnRef.current++
       cancelSpeech()
       llmAbortRef.current?.abort()
     }
@@ -136,19 +141,9 @@ export default function CallPage() {
     setCallState('listening')
   }, [callState, startRecognition, cancelSpeech])
 
-  const handlePTTEnd = useCallback(async () => {
-    if (callState !== 'listening') return
-
-    setCallState('thinking')
-
-    // Stop recording and wait for Whisper to return the transcript
-    const userText = (await stopRecognition()).trim()
-
-    if (!userText) {
-      setCallState('idle')
-      return
-    }
-
+  // Shared by voice and typed input: sends one user turn, streams the reply, speaks it.
+  const sendUserMessage = useCallback(async (userText: string) => {
+    const turn = ++turnRef.current
     const userMsg: Message = { role: 'user', content: userText }
     const nextMessages: Message[] = [...messages, userMsg]
     setMessages(nextMessages)
@@ -232,10 +227,39 @@ export default function CallPage() {
     // onStart fires when audio actually begins playing → transition to 'speaking'.
     speak(
       fullResponse,
-      () => setCallState('speaking'),  // onStart
-      () => setCallState('idle'),       // onEnd
+      () => { if (turnRef.current === turn) setCallState('speaking') },  // onStart
+      () => { if (turnRef.current === turn) setCallState('idle') },      // onEnd
     )
-  }, [callState, messages, stopRecognition, speak, screenSharing, captureScreenFrame, vivaMode])
+  }, [messages, speak, screenSharing, captureScreenFrame, vivaMode])
+
+  const handlePTTEnd = useCallback(async () => {
+    if (callState !== 'listening') return
+
+    setCallState('thinking')
+
+    // Stop recording and wait for Whisper to return the transcript
+    const userText = (await stopRecognition()).trim()
+
+    if (!userText) {
+      setCallState('idle')
+      return
+    }
+
+    await sendUserMessage(userText)
+  }, [callState, stopRecognition, sendUserMessage])
+
+  // Typed input: for quiet rooms, browsers without speech recognition, and keyboard users
+  const handleTypedSend = useCallback((text: string) => {
+    if (!canSendTyped(callState)) return
+    setError(null)
+    setLimitNotice(null)
+    if (callState === 'speaking') {
+      cancelSpeech()
+      llmAbortRef.current?.abort()
+    }
+    setCallState('thinking')
+    void sendUserMessage(text)
+  }, [callState, cancelSpeech, sendUserMessage])
 
   const handleEndCall = useCallback(() => {
     cancelSpeech()
@@ -346,7 +370,12 @@ export default function CallPage() {
 
         {/* Right: chat panel */}
         <div className="w-80 flex-shrink-0">
-          <ChatPanel messages={messages} streamingText={streamingText} />
+          <ChatPanel
+            messages={messages}
+            streamingText={streamingText}
+            onSend={handleTypedSend}
+            canSend={canSendTyped(callState)}
+          />
         </div>
       </div>
 
