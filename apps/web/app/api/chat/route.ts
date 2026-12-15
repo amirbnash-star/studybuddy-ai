@@ -13,6 +13,7 @@ import { buildWellbeingContext } from '@/lib/wellbeing'
 import { getSettings } from '@/lib/settings'
 import { streamChat } from '@/lib/llm'
 import { consumeHostedMessage, refundHostedMessage } from '@/lib/usage'
+import { isBillingEnabled } from '@/lib/billing'
 
 const ChatRequestSchema = z.object({
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })),
@@ -47,7 +48,13 @@ export async function POST(req: NextRequest) {
   const quota = settings.provider === 'hosted' ? consumeHostedMessage(userId, startedAt) : null
   if (quota && !quota.allowed) {
     return Response.json(
-      { error: 'hosted_limit_reached', limit: quota.limit, resetsAt: quota.resetsAt },
+      {
+        error: 'hosted_limit_reached',
+        limit: quota.limit,
+        resetsAt: quota.resetsAt,
+        // Lets the call screen offer checkout instead of only "bring your own key"
+        canUpgrade: quota.plan === 'free' && isBillingEnabled(),
+      },
       { status: 429 },
     )
   }

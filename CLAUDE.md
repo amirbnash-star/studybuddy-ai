@@ -100,6 +100,7 @@ The end-state experience: by month 6, the avatar knows your thesis better than m
 ### Mode B: Hosted Default Model
 - A high-quality default model (target: Claude Sonnet 4.5 / Opus class or equivalent) provided by us.
 - Metered: free tier with daily message cap, paid tier with higher caps.
+  - **Built:** daily cap in `apps/web/lib/usage.ts`; paid tier via Stripe Checkout subscriptions (`lib/billing.ts`, `/api/billing/checkout`, `/api/billing/webhook`). Plan state lives in the `user_plans` table and is driven only by signed `customer.subscription.*` webhooks. Customer portal (self-serve cancel) not built yet.
 - This is the path of least resistance for users who don't have an API key — it must Just Work on first sign-in.
 
 ### Routing rules (implement in `LLMRouter`)
