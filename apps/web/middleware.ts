@@ -12,6 +12,7 @@ const isProtectedRoute = createRouteMatcher([
   '/api/tts',
   '/api/transcribe',
   '/api/settings',
+  '/api/account',
   '/api/rag(.*)',
   '/api/goals',
   '/api/plan',

@@ -86,6 +86,37 @@ export default function SettingsPage() {
 
   const needsKey = provider !== 'hosted'
 
+  const [confirmText, setConfirmText] = useState('')
+  const [deleteState, setDeleteState] = useState<'idle' | 'deleting' | 'error'>('idle')
+  const [deleteMsg, setDeleteMsg] = useState('')
+
+  const onDeleteAccount = useCallback(async () => {
+    setDeleteState('deleting')
+    setDeleteMsg('')
+    try {
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: confirmText }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { dataDeleted?: boolean }
+      if (!res.ok) {
+        setDeleteState('error')
+        setDeleteMsg(
+          body.dataDeleted
+            ? 'Your data is deleted, but your sign-in account could not be removed. Try again.'
+            : 'Nothing was deleted. Try again.',
+        )
+        return
+      }
+      // Full reload so no deleted data stays in memory and the dead session is dropped
+      window.location.href = '/'
+    } catch {
+      setDeleteState('error')
+      setDeleteMsg('Could not reach the server. Nothing was deleted.')
+    }
+  }, [confirmText])
+
   return (
     <main className="min-h-screen bg-surface px-6 py-10">
       <div className="max-w-lg mx-auto">
@@ -208,6 +239,47 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
+
+        <section
+          aria-labelledby="delete-heading"
+          className="mt-8 rounded-2xl border border-red-500/30 p-6 space-y-3"
+        >
+          <h2 id="delete-heading" className="text-sm font-semibold text-red-300">
+            Delete account and data
+          </h2>
+          <p className="text-xs text-gray-400">
+            Permanently deletes your project profile, session summaries, uploaded papers and their
+            search index, goals, plans, settings and saved API key, then your sign-in account. This
+            cannot be undone.
+          </p>
+          <label htmlFor="delete-confirm" className="block text-xs text-gray-400">
+            Type DELETE to confirm
+          </label>
+          <input
+            id="delete-confirm"
+            type="text"
+            autoComplete="off"
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl bg-surface-overlay border border-white/5
+                       text-gray-200 text-sm focus:outline-none focus:border-red-400"
+          />
+          <div className="flex items-center gap-4">
+            <button
+              onClick={onDeleteAccount}
+              disabled={confirmText !== 'DELETE' || deleteState === 'deleting'}
+              className="bg-red-600 hover:bg-red-500 disabled:opacity-40 transition-colors
+                         text-white font-semibold rounded-xl px-6 py-2.5 text-sm"
+            >
+              {deleteState === 'deleting' ? 'Deleting…' : 'Delete everything'}
+            </button>
+            {deleteState === 'error' && (
+              <span role="alert" className="text-sm text-red-400">
+                {deleteMsg}
+              </span>
+            )}
+          </div>
+        </section>
       </div>
     </main>
   )
