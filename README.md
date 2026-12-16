@@ -16,6 +16,7 @@ It came from a PhD problem: long projects, little supervision, and easy isolatio
 - Wellbeing check-ins based on session patterns such as late nights, very long sessions and long gaps
 - **Mock viva mode** (`/call?mode=viva`): an examiner that questions you on your own work
 - Co-working rooms with presence and a shared focus timer
+- Delete your account and all stored data, including the search index of your papers, from Settings
 
 ## Stack
 
