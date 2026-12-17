@@ -26,9 +26,13 @@ pnpm + Turborepo monorepo · Next.js (`apps/web`) · Clerk auth · Anthropic Cla
 
 ```bash
 pnpm install
-cp .env.example apps/web/.env.local   # add your Clerk, Anthropic and OpenAI keys
+cp .env.example apps/web/.env.local   # add your Anthropic key; Clerk and OpenAI are optional locally
 pnpm dev
 ```
+
+To try it on your own machine, `ANTHROPIC_API_KEY` is the only key you need. Without Clerk keys, `pnpm dev` skips sign-in and everything is saved under one local user. Without an OpenAI key, voice uses the browser's own speech recognition (Chrome and Edge only).
+
+A production server (`next start`) will not run without sign-in: it answers every request with a 503 that names the missing keys. Otherwise every visitor would share one account and the hosted message limit would be off. Set both `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
 
 Run the tests with `pnpm --filter @studybuddy/web test`.
 
