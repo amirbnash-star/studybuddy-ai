@@ -4,12 +4,13 @@ import { getDb } from '@/lib/db'
 import { setSettings } from '@/lib/settings'
 
 // Only the provider SDK is faked, so quota, settings and streaming run for real
-const sdk = vi.hoisted(() => ({ fail: false, calls: 0 }))
+const sdk = vi.hoisted(() => ({ fail: false, calls: 0, sent: [] as unknown[] }))
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
     messages = {
-      stream: async function* () {
+      stream: async function* (params: { messages: unknown[] }) {
         sdk.calls++
+        sdk.sent = params.messages
         if (sdk.fail) throw new Error('provider down')
         await new Promise((r) => setTimeout(r, 5))
         yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'hi' } }
@@ -21,13 +22,14 @@ vi.mock('@/lib/auth', () => ({ resolveUserId: async () => 'student' }))
 
 import { POST } from '@/app/api/chat/route'
 
-const send = () =>
+const post = (body: unknown) =>
   POST(
     new Request('http://test/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ messages: [{ role: 'user', content: 'hello' }] }),
+      body: JSON.stringify(body),
     }) as NextRequest,
   )
+const send = () => post({ messages: [{ role: 'user', content: 'hello' }] })
 
 beforeEach(() => {
   vi.stubEnv('HOSTED_DAILY_MESSAGE_LIMIT', '1')
@@ -72,4 +74,30 @@ it('still charges when the student disconnects before the first word', async () 
   await res.body?.cancel()
   await new Promise((r) => setTimeout(r, 20))
   expect((await send()).status).toBe(429)
+})
+
+it('rejects an oversized message without charging the quota or calling the model', async () => {
+  const res = await post({ messages: [{ role: 'user', content: 'x'.repeat(4_001) }] })
+  expect(res.status).toBe(413)
+  expect(await res.json()).toMatchObject({ error: 'message_too_long', limit: 4_000 })
+  expect(sdk.calls).toBe(0)
+  expect((await send()).status).toBe(200) // the one free message is still available
+})
+
+it('returns 400 for a malformed request instead of crashing', async () => {
+  expect((await post({ messages: 'hello' })).status).toBe(400)
+  expect((await post({ messages: [] })).status).toBe(400)
+  expect(sdk.calls).toBe(0)
+})
+
+it('sends only recent turns of a long call to the model', async () => {
+  const messages = Array.from({ length: 101 }, (_, i) => ({
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    content: `turn ${i}`,
+  }))
+  const res = await post({ messages })
+  expect(res.status).toBe(200)
+  await res.text()
+  expect(sdk.sent.length).toBeLessThanOrEqual(40)
+  expect(sdk.sent.at(-1)).toMatchObject({ role: 'user', content: 'turn 100' })
 })

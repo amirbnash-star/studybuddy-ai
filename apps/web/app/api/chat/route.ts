@@ -13,6 +13,7 @@ import { buildWellbeingContext } from '@/lib/wellbeing'
 import { getSettings } from '@/lib/settings'
 import { streamChat } from '@/lib/llm'
 import { consumeHostedMessage, refundHostedMessage } from '@/lib/usage'
+import { findOversize, trimHistory } from '@/lib/chat-limits'
 
 const ChatRequestSchema = z.object({
   messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() })),
@@ -36,8 +37,15 @@ async function getBasePrompt(): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
-  const { messages, image, mode } = ChatRequestSchema.parse(body)
+  const parsed = ChatRequestSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return Response.json({ error: 'invalid_request' }, { status: 400 })
+  const { image, mode } = parsed.data
+
+  // Rejected before the quota is charged, so an oversized request costs the student nothing
+  const oversize = findOversize(parsed.data.messages, image)
+  if (oversize) return Response.json(oversize, { status: 413 })
+  const messages = trimHistory(parsed.data.messages)
+  if (messages.length === 0) return Response.json({ error: 'invalid_request' }, { status: 400 })
 
   const userId = await resolveUserId()
   const settings = getSettings(userId)
