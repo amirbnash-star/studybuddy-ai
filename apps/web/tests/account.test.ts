@@ -35,6 +35,7 @@ function seed(userId: string) {
   db.prepare('INSERT INTO research_plans VALUES (?, ?, ?, ?, ?)').run(`p-${userId}`, userId, '3m', 'plan', now)
   db.prepare('INSERT INTO room_presence VALUES (?, ?, ?, ?)').run('room1', userId, 'Sam', now)
   db.prepare('INSERT INTO hosted_usage VALUES (?, ?, ?)').run(userId, '2026-12-16', 3)
+  db.prepare('INSERT INTO speech_usage VALUES (?, ?, ?, ?)').run(userId, '2026-12-16', 'tts', 800)
 }
 
 function rowsFor(userId: string): number {

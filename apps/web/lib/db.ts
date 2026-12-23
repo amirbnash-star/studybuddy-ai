@@ -38,6 +38,14 @@ export function getDb(): DatabaseSync {
       updated_at    TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS speech_usage (
+      user_id TEXT NOT NULL,
+      day     TEXT NOT NULL,
+      kind    TEXT NOT NULL,
+      amount  INTEGER NOT NULL,
+      PRIMARY KEY (user_id, day, kind)
+    );
+
     CREATE TABLE IF NOT EXISTS documents (
       id          TEXT PRIMARY KEY,
       user_id     TEXT NOT NULL,

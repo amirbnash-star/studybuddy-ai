@@ -46,6 +46,17 @@ Users without their own key talk to Claude on the deployment's key. `HOSTED_DAIL
 | a whole number | that many messages a day |
 | `0` | users must bring their own key |
 
-Users with their own key are never limited. The cap counts chat messages only. To keep the cost of one message bounded, the server rejects a message over 4,000 characters (413, before the message is counted) and sends the model only the last 40 turns of a call; earlier sessions still reach it as memory summaries. These limits are in `apps/web/lib/chat-limits.ts`. Speech, plans, session summaries and library uploads also use the deployment's keys, so set spending limits with your providers too.
+Users with their own key are never limited. This cap counts chat messages; voice has its own allowance (below). To keep the cost of one message bounded, the server rejects a message over 4,000 characters (413, before the message is counted) and sends the model only the last 40 turns of a call; earlier sessions still reach it as memory summaries. These limits are in `apps/web/lib/chat-limits.ts`. Plans, session summaries and library uploads also use the deployment's keys and are not capped, so set spending limits with your providers too.
+
+### Voice limit
+
+With an `OPENAI_API_KEY`, speech runs on the deployment's key for everyone, including users who bring their own chat key. Two settings in `apps/web/.env.local` cap it per user per day (UTC):
+
+| Setting | Default with Clerk | Counts |
+|---|---|---|
+| `HOSTED_DAILY_TTS_CHARACTERS` | 30000 | characters the avatar speaks |
+| `HOSTED_DAILY_STT_SECONDS` | 900 | seconds of recorded speech |
+
+`0` means browser voice only. Without Clerk, both are unlimited unless set. When an allowance runs out the call carries on with the browser's own voice and speech recognition (recognition needs Chrome or Edge). Recordings over 5 MB are rejected.
 
 `CLAUDE.md` is the full design document: architecture, roadmap and what is deferred.
