@@ -17,12 +17,28 @@ export interface SpeechRecognitionHook {
   isSupported: boolean
 }
 
+function browserSttAvailable(): boolean {
+  return 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
+}
+
+function limitMessage(repeat: boolean): string {
+  if (!browserSttAvailable()) {
+    return "Today's voice input allowance is used up. It resets at midnight UTC, or open StudyBuddy in Chrome or Edge to keep talking."
+  }
+  return (
+    "Today's voice input allowance is used up. Using your browser's speech recognition for now." +
+    (repeat ? ' Please say that again.' : '')
+  )
+}
+
 export function useSpeechRecognition(): SpeechRecognitionHook {
   const [isListening, setIsListening] = useState(false)
   const [interimTranscript, setInterimTranscript] = useState('')
   const [error, setError] = useState<string | null>(null)
   // null = still checking, true = use Whisper, false = use browser STT
   const [hasOpenAI, setHasOpenAI] = useState<boolean | null>(null)
+  // Set once today's Whisper allowance is used up
+  const [limited, setLimited] = useState(false)
 
   useEffect(() => {
     fetch('/api/config')
@@ -149,9 +165,20 @@ export function useSpeechRecognition(): SpeechRecognitionHook {
               const res = await fetch('/api/transcribe', { method: 'POST', body: formData })
               if (!res.ok) {
                 const body = await res.json().catch(() => ({}))
+                if (res.status === 429 && (body as { error?: string }).error === 'speech_limit_reached') {
+                  setLimited(true)
+                  throw new Error(limitMessage(true))
+                }
                 throw new Error((body as { error?: string }).error ?? `Transcription failed: ${res.status}`)
               }
-              const { text } = (await res.json()) as { text: string }
+              const { text, limitReached } = (await res.json()) as {
+                text: string
+                limitReached?: boolean
+              }
+              if (limitReached) {
+                setLimited(true)
+                setError(limitMessage(false))
+              }
               whisperResolveRef.current?.(text ?? '')
             } catch (err) {
               setError(err instanceof Error ? err.message : 'Transcription error')
@@ -201,10 +228,17 @@ export function useSpeechRecognition(): SpeechRecognitionHook {
       'webkitSpeechRecognition' in window)
 
   // Use Whisper only when OpenAI is confirmed available; default to browser STT
-  const useWhisper = hasOpenAI === true
+  const useWhisper = hasOpenAI === true && !limited
+
+  const startLimited = useCallback(() => {
+    if (browserSttAvailable()) return startBrowser()
+    // Clear first: setting the same text again would not re-show a dismissed banner
+    setError(null)
+    setTimeout(() => setError(limitMessage(false)), 0)
+  }, [startBrowser])
 
   return {
-    start: useWhisper ? startWhisper : startBrowser,
+    start: useWhisper ? startWhisper : limited ? startLimited : startBrowser,
     stop: useWhisper ? stopWhisper : stopBrowser,
     isListening,
     interimTranscript,

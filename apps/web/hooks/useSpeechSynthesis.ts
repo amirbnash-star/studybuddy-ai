@@ -17,6 +17,8 @@ export function useSpeechSynthesis(): SpeechSynthesisHook {
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hasOpenAI, setHasOpenAI] = useState<boolean | null>(null)
+  // Set once today's allowance for the OpenAI voice is used up
+  const [limited, setLimited] = useState(false)
 
   useEffect(() => {
     fetch('/api/config')
@@ -44,7 +46,12 @@ export function useSpeechSynthesis(): SpeechSynthesisHook {
   }, [])
 
   const speakOpenAI = useCallback(
-    (text: string, onStart?: () => void, onEnd?: () => void) => {
+    (
+      text: string,
+      onStart: (() => void) | undefined,
+      onEnd: (() => void) | undefined,
+      onLimited: () => void,
+    ) => {
       cancelOpenAI()
       setError(null)
 
@@ -56,16 +63,21 @@ export function useSpeechSynthesis(): SpeechSynthesisHook {
           const audioCtx = audioCtxRef.current
           if (audioCtx.state === 'suspended') await audioCtx.resume()
 
-          abortRef.current = new AbortController()
+          const { signal } = (abortRef.current = new AbortController())
           const res = await fetch('/api/tts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text }),
-            signal: abortRef.current.signal,
+            signal,
           })
 
           if (!res.ok) {
             const body = await res.json().catch(() => ({}))
+            if (signal.aborted) return
+            if (res.status === 429 && (body as { error?: string }).error === 'speech_limit_reached') {
+              onLimited()
+              return
+            }
             throw new Error((body as { error?: string }).error ?? `TTS failed: ${res.status}`)
           }
 
@@ -134,7 +146,10 @@ export function useSpeechSynthesis(): SpeechSynthesisHook {
 
   const speakBrowser = useCallback(
     (text: string, onStart?: () => void, onEnd?: () => void) => {
-      if (!isSupported || !('speechSynthesis' in window)) return
+      if (!isSupported || !('speechSynthesis' in window)) {
+        onEnd?.() // otherwise the call waits forever for a voice that never starts
+        return
+      }
       window.speechSynthesis.cancel()
       setError(null)
 
@@ -167,10 +182,21 @@ export function useSpeechSynthesis(): SpeechSynthesisHook {
   }, [isSupported])
 
   // Route to appropriate implementation
-  const useOpenAI = hasOpenAI === true
+  const useOpenAI = hasOpenAI === true && !limited
+
+  // The reply that hits the allowance is still spoken, by the browser's own voice
+  const speakWithFallback = useCallback(
+    (text: string, onStart?: () => void, onEnd?: () => void) =>
+      speakOpenAI(text, onStart, onEnd, () => {
+        setLimited(true)
+        speakBrowser(text, onStart, onEnd)
+        setError("Today's natural voice allowance is used up. Using your browser's voice for now.")
+      }),
+    [speakOpenAI, speakBrowser],
+  )
 
   return {
-    speak: useOpenAI ? speakOpenAI : speakBrowser,
+    speak: useOpenAI ? speakWithFallback : speakBrowser,
     cancel: useOpenAI ? cancelOpenAI : cancelBrowser,
     isSpeaking,
     error,

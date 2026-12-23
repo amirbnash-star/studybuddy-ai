@@ -12,6 +12,7 @@ export const USER_TABLES = [
   'goals',
   'research_plans',
   'room_presence',
+  'speech_usage',
   'hosted_usage',
 ] as const
 

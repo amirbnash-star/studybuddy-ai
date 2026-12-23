@@ -23,7 +23,7 @@ export function getHostedLimit(): number | null {
   return DEFAULT_LIMIT
 }
 
-function utcDay(now: Date): string {
+export function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10)
 }
 
