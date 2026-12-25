@@ -311,7 +311,6 @@ export default function CallPage() {
           >
             {screenSharing ? '◉ Sharing screen' : 'Share screen'}
           </button>
-          <span className="text-xs text-gray-600">Phase 2</span>
         </div>
       </header>
 

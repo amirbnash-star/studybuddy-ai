@@ -3,8 +3,9 @@ import { ClerkProvider } from '@clerk/nextjs'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'StudyBuddy AI',
-  description: 'Your AI research supervisor — always available, always learning your project.',
+  title: 'StudyBuddy AI: mock viva practice for PhD students',
+  description:
+    'Practice your thesis defense with an AI examiner that questions you on your own work and challenges weak answers.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

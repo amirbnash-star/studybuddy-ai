@@ -2,15 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 import { getDb } from '@/lib/db'
 import { setSettings } from '@/lib/settings'
+import { saveSession } from '@/lib/memory'
 
 // Only the provider SDK is faked, so quota, settings and streaming run for real
-const sdk = vi.hoisted(() => ({ fail: false, calls: 0, sent: [] as unknown[] }))
+const sdk = vi.hoisted(() => ({ fail: false, calls: 0, sent: [] as unknown[], system: '' }))
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
     messages = {
-      stream: async function* (params: { messages: unknown[] }) {
+      stream: async function* (params: { messages: unknown[]; system: string }) {
         sdk.calls++
         sdk.sent = params.messages
+        sdk.system = params.system
         if (sdk.fail) throw new Error('provider down')
         await new Promise((r) => setTimeout(r, 5))
         yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'hi' } }
@@ -100,4 +102,17 @@ it('sends only recent turns of a long call to the model', async () => {
   await res.text()
   expect(sdk.sent.length).toBeLessThanOrEqual(40)
   expect(sdk.sent.at(-1)).toMatchObject({ role: 'user', content: 'turn 100' })
+})
+
+it('gives the model past sessions without also telling it that it has no memory', async () => {
+  saveSession('student', 'Struggled to defend the sampling method', 6)
+  try {
+    const res = await post({ mode: 'viva', messages: [{ role: 'user', content: 'ready' }] })
+    await res.text()
+    expect(sdk.system).toContain('Struggled to defend the sampling method')
+    expect(sdk.system).toContain('MODE: Mock viva')
+    expect(sdk.system).not.toMatch(/don't yet have memory/i)
+  } finally {
+    getDb().exec('DELETE FROM sessions')
+  }
 })
