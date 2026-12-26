@@ -35,7 +35,7 @@ const STEPS = [
   },
   {
     title: 'Ask for a debrief',
-    body: 'Hear where your answers fell short. A summary is saved when you end the call, so later sessions can pick up from there.',
+    body: 'Hear where your answers fell short. Notes are saved when you end the call, and your next mock viva comes back to the weak ones.',
   },
 ]
 
