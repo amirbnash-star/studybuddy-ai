@@ -23,7 +23,7 @@ const now = '2026-12-16T09:00:00Z'
 function seed(userId: string) {
   const db = getDb()
   db.prepare('INSERT INTO user_profiles VALUES (?, ?, ?)').run(userId, 'thesis on bats', now)
-  db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?)').run(`s-${userId}`, userId, 'chapter 2', 4, now)
+  db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)').run(`s-${userId}`, userId, 'chapter 2', 4, now, 'study')
   db.prepare(
     'INSERT INTO user_settings (user_id, provider, encrypted_key, model, updated_at) VALUES (?, ?, ?, ?, ?)',
   ).run(userId, 'anthropic', 'enc', 'm', now)

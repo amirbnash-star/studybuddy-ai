@@ -122,5 +122,13 @@ export function getDb(): DatabaseSync {
     _db.exec(`ALTER TABLE user_settings ADD COLUMN persona TEXT NOT NULL DEFAULT 'coach'`)
   }
 
+  // Idempotent migration: older databases have sessions without a call mode
+  const sessionCols = _db
+    .prepare(`PRAGMA table_info(sessions)`)
+    .all() as unknown as { name: string }[]
+  if (!sessionCols.some((c) => c.name === 'mode')) {
+    _db.exec(`ALTER TABLE sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'study'`)
+  }
+
   return _db
 }

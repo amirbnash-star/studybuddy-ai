@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import { getDb } from './db'
+import type { CallMode } from './mode'
 
 // ── User profile ──────────────────────────────────────────────────────────────
 
@@ -22,13 +23,31 @@ export function setProfile(userId: string, content: string): void {
 
 // ── Session summaries ─────────────────────────────────────────────────────────
 
-export function saveSession(userId: string, summary: string, messageCount: number): void {
+export function saveSession(
+  userId: string,
+  summary: string,
+  messageCount: number,
+  mode: CallMode = 'study',
+): void {
   getDb()
     .prepare(`
-      INSERT INTO sessions (id, user_id, summary, message_count, created_at)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO sessions (id, user_id, summary, message_count, created_at, mode)
+      VALUES (?, ?, ?, ?, ?, ?)
     `)
-    .run(randomUUID(), userId, summary, messageCount, new Date().toISOString())
+    .run(randomUUID(), userId, summary, messageCount, new Date().toISOString(), mode)
+}
+
+/** Notes from the student's latest mock viva, or null if they have not done one. */
+export function getLastViva(userId: string): string | null {
+  const row = getDb()
+    .prepare(`
+      SELECT summary FROM sessions
+      WHERE user_id = ? AND mode = 'viva'
+      ORDER BY created_at DESC
+      LIMIT 1
+    `)
+    .get(userId) as { summary: string } | undefined
+  return row?.summary ?? null
 }
 
 export function getRecentSessions(userId: string, limit = 5): string[] {

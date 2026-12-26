@@ -248,12 +248,12 @@ export default function CallPage() {
       void fetch('/api/memory/summarize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ messages, mode: vivaMode ? 'viva' : 'study' }),
       })
     }
 
     router.push('/')
-  }, [cancelSpeech, messages, router])
+  }, [cancelSpeech, messages, router, vivaMode])
 
   // ── Render ────────────────────────────────────────────────────────────────
 

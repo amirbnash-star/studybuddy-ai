@@ -2,12 +2,14 @@ import { NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
-import { getProfile, setProfile, saveSession } from '@/lib/memory'
+import { getLastViva, getProfile, setProfile, saveSession } from '@/lib/memory'
+import { buildNotesPrompt } from '@/lib/mode'
 
 const BodySchema = z.object({
   messages: z.array(
     z.object({ role: z.enum(['user', 'assistant']), content: z.string() }),
   ),
+  mode: z.enum(['study', 'viva']).default('study'),
 })
 
 // Use the cheapest model for background tasks — cost is on us, not the user
@@ -30,7 +32,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = await req.json()
-  const { messages } = BodySchema.parse(body)
+  const { messages, mode } = BodySchema.parse(body)
 
   // Not worth summarising very short exchanges
   if (messages.length < 4) return Response.json({ ok: true, skipped: true })
@@ -40,24 +42,29 @@ export async function POST(req: NextRequest) {
     .join('\n\n')
 
   // ── 1. Generate session summary ───────────────────────────────────────────
+  // Each viva's notes include what is still unfixed from the one before, so the
+  // latest notes are always the full list and older ones never need re-reading.
+  const lastViva = mode === 'viva' ? getLastViva(effectiveUserId) : null
+  const previousNotes = lastViva ? `Notes from the previous mock viva:\n\n${lastViva}\n\n` : ''
+
   const summaryRes = await client.messages.create({
     model: SUMMARY_MODEL,
-    max_tokens: 300,
-    system:
-      'You are a concise note-taker summarising a PhD student study session. ' +
-      'Output plain markdown with these sections: **Worked on**, **Key decisions**, ' +
-      '**Open questions**, **Next steps**. Be specific, under 200 words total.',
-    messages: [{ role: 'user', content: `Session transcript:\n\n${transcript}` }],
+    max_tokens: mode === 'viva' ? 500 : 300,
+    system: buildNotesPrompt(mode),
+    messages: [{ role: 'user', content: `${previousNotes}Session transcript:\n\n${transcript}` }],
   })
 
   const rawSummary =
     summaryRes.content[0].type === 'text' ? summaryRes.content[0].text : ''
 
+  // Saving empty notes would replace the student's list of weak answers with nothing
+  if (mode === 'viva' && !rawSummary.trim()) return Response.json({ ok: true, skipped: true })
+
   // Prefix with date so the LLM has temporal context
   const date = new Date().toISOString().slice(0, 10)
-  const summary = `### Session — ${date} (${messages.length} messages)\n${rawSummary}`
+  const summary = `### ${mode === 'viva' ? 'Mock viva' : 'Session'} — ${date} (${messages.length} messages)\n${rawSummary}`
 
-  saveSession(effectiveUserId, summary, messages.length)
+  saveSession(effectiveUserId, summary, messages.length, mode)
 
   // ── 2. Update user profile ────────────────────────────────────────────────
   const existingProfile = getProfile(effectiveUserId)

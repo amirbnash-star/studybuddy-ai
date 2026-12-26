@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { resolveUserId } from '@/lib/auth'
-import { buildMemoryContext } from '@/lib/memory'
+import { buildMemoryContext, getLastViva } from '@/lib/memory'
 import { buildRagContext } from '@/lib/rag'
 import { buildGoalsContext } from '@/lib/goals'
 import { buildPersonaBlock } from '@/lib/persona'
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
 
   // In viva mode the examiner stance replaces the supportive persona
   const stanceBlock =
-    mode === 'viva' ? buildVivaBlock() : buildPersonaBlock(settings.persona)
+    mode === 'viva' ? buildVivaBlock(getLastViva(userId)) : buildPersonaBlock(settings.persona)
   const goalsBlock = mode === 'viva' ? '' : buildGoalsContext(userId)
   const planBlock = mode === 'viva' ? '' : buildPlanContext(userId)
   const wellbeingBlock = mode === 'viva' ? '' : buildWellbeingContext(userId)
