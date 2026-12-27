@@ -39,15 +39,19 @@ export function saveSession(
 
 /** Notes from the student's latest mock viva, or null if they have not done one. */
 export function getLastViva(userId: string): string | null {
+  return getLastVivaSession(userId)?.summary ?? null
+}
+
+export function getLastVivaSession(userId: string): { summary: string; created_at: string } | null {
   const row = getDb()
     .prepare(`
-      SELECT summary FROM sessions
+      SELECT summary, created_at FROM sessions
       WHERE user_id = ? AND mode = 'viva'
       ORDER BY created_at DESC
       LIMIT 1
     `)
-    .get(userId) as { summary: string } | undefined
-  return row?.summary ?? null
+    .get(userId) as { summary: string; created_at: string } | undefined
+  return row ?? null
 }
 
 export function getRecentSessions(userId: string, limit = 5): string[] {

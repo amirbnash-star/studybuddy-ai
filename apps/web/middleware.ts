@@ -5,6 +5,7 @@ import { getAuthMode } from './lib/auth-mode'
 // Routes that require a signed-in user
 const isProtectedRoute = createRouteMatcher([
   '/call(.*)',
+  '/viva(.*)',
   '/settings(.*)',
   '/library(.*)',
   '/goals(.*)',

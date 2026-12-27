@@ -17,6 +17,9 @@ const LimitSchema = z.object({
   resetsAt: z.string(),
 })
 
+// 'skipped' means the server had nothing to save
+const SavedSchema = z.object({ ok: z.literal(true), skipped: z.boolean().optional() })
+
 export default function CallPage() {
   const router = useRouter()
 
@@ -42,6 +45,7 @@ export default function CallPage() {
   const [screenSharing, setScreenSharing] = useState(false)
   const [hostedRemaining, setHostedRemaining] = useState<number | null>(null)
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
+  const [notesState, setNotesState] = useState<'none' | 'saving' | 'failed'>('none')
 
   const llmAbortRef = useRef<AbortController | null>(null)
   const screenStreamRef = useRef<MediaStream | null>(null)
@@ -237,10 +241,33 @@ export default function CallPage() {
     )
   }, [callState, messages, stopRecognition, speak, screenSharing, captureScreenFrame, vivaMode])
 
+  // A mock viva waits for its notes, because they are what the student came for
+  const saveVivaNotes = useCallback(async () => {
+    setNotesState('saving')
+    try {
+      const res = await fetch('/api/memory/summarize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages, mode: 'viva' }),
+      })
+      const saved = SavedSchema.safeParse(await res.json())
+      if (!res.ok || !saved.success || saved.data.skipped) throw new Error('Notes not saved')
+      // Full page load: the client router can show a copy of /viva cached before this call
+      window.location.assign('/viva')
+    } catch {
+      setNotesState('failed')
+    }
+  }, [messages])
+
   const handleEndCall = useCallback(() => {
     cancelSpeech()
     llmAbortRef.current?.abort()
     screenStreamRef.current?.getTracks().forEach((t) => t.stop())
+
+    if (vivaMode && messages.length >= 4) {
+      void saveVivaNotes()
+      return
+    }
 
     // Fire-and-forget: generate session summary in the background.
     // We don't await so the user navigates home immediately.
@@ -248,12 +275,12 @@ export default function CallPage() {
       void fetch('/api/memory/summarize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages, mode: vivaMode ? 'viva' : 'study' }),
+        body: JSON.stringify({ messages, mode: 'study' }),
       })
     }
 
     router.push('/')
-  }, [cancelSpeech, messages, router, vivaMode])
+  }, [cancelSpeech, messages, router, vivaMode, saveVivaNotes])
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -277,6 +304,41 @@ export default function CallPage() {
           >
             ← Back
           </button>
+        </div>
+      </main>
+    )
+  }
+
+  if (notesState !== 'none') {
+    return (
+      <main className="h-screen flex items-center justify-center bg-surface px-6">
+        <div className="max-w-md text-center">
+          <div role="status">
+            <h1 className="text-xl font-semibold text-gray-200 mb-3">
+              {notesState === 'saving' ? 'Writing your viva notes…' : 'Your notes were not saved'}
+            </h1>
+            <p className="text-gray-400 leading-relaxed">
+              {notesState === 'saving'
+                ? 'Listing the answers to work on. Keep this tab open.'
+                : 'Your answers are still in this tab, so you can try again.'}
+            </p>
+          </div>
+          {notesState === 'failed' && (
+            <div className="mt-6 flex justify-center gap-3">
+              <button
+                onClick={saveVivaNotes}
+                className="px-5 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-white font-semibold text-sm"
+              >
+                Try again
+              </button>
+              <button
+                onClick={() => router.push('/')}
+                className="px-5 py-2.5 rounded-xl bg-surface-overlay text-gray-300 hover:text-white text-sm"
+              >
+                Leave without notes
+              </button>
+            </div>
+          )}
         </div>
       </main>
     )

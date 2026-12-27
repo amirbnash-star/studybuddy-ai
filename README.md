@@ -14,7 +14,7 @@ It came from a PhD problem: long projects, little supervision, and easy isolatio
 - A project library: upload PDFs and BibTeX and ask about them mid-call (retrieval-augmented), with answers that say when they come from your library and when from general knowledge
 - Goals and milestones, plus 3- or 6-month plans generated from your profile and past sessions
 - Wellbeing check-ins based on session patterns such as late nights, very long sessions and long gaps
-- **Mock viva mode** (`/call?mode=viva`): an examiner that questions you on your own work, notes weak answers when you end the call, and asks about them again next time
+- **Mock viva mode** (`/call?mode=viva`): an examiner that questions you on your own work, lists your weak answers and what was missing when you end the call (`/viva`), and asks about them again next time
 - Co-working rooms with presence and a shared focus timer
 - Delete your account and all stored data, including the search index of your papers, from Settings
 

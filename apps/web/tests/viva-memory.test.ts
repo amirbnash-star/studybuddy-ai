@@ -10,6 +10,7 @@ import { getLastViva, saveSession } from '@/lib/memory'
 // Only the provider SDK and sign-in are faked; storage and prompts are real
 const sdk = vi.hoisted(() => ({
   reply: '',
+  failProfile: false,
   requests: [] as { system?: string; messages: { content: string }[] }[],
 }))
 vi.mock('@anthropic-ai/sdk', () => ({
@@ -17,6 +18,8 @@ vi.mock('@anthropic-ai/sdk', () => ({
     messages = {
       create: async (params: (typeof sdk.requests)[number]) => {
         sdk.requests.push(params)
+        // The profile update is the only request without a system prompt
+        if (sdk.failProfile && !params.system) throw new Error('provider down')
         return { content: [{ type: 'text', text: sdk.reply }] }
       },
       stream: async function* (params: (typeof sdk.requests)[number]) {
@@ -52,6 +55,14 @@ beforeEach(() => {
   getDb().exec('DELETE FROM sessions; DELETE FROM user_profiles; DELETE FROM hosted_usage')
   sdk.reply = '**Weak answers**\n- Why 12 interviews? No saturation argument.'
   sdk.requests = []
+  sdk.failProfile = false
+})
+
+it('reports the notes as saved when only the profile update fails', async () => {
+  sdk.failProfile = true
+  const res = await endCall('viva')
+  expect(await res.json()).toEqual({ ok: true })
+  expect(getLastViva('student')).toContain('No saturation argument.')
 })
 
 it('brings weak answers from one mock viva into the next', async () => {
