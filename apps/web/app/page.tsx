@@ -16,6 +16,7 @@ const SECONDARY =
   'text-gray-300 font-semibold rounded-xl px-6 py-4 text-lg border border-white/5'
 
 const NAV = [
+  ['/viva', 'Viva notes'],
   ['/goals', 'Goals'],
   ['/plan', 'Plan'],
   ['/library', 'Library'],
@@ -34,8 +35,8 @@ const STEPS = [
     body: 'You get one question at a time on a video-call screen, with follow-ups when an answer is weak.',
   },
   {
-    title: 'Ask for a debrief',
-    body: 'Hear where your answers fell short. Notes are saved when you end the call, and your next mock viva comes back to the weak ones.',
+    title: 'See what to work on',
+    body: 'End the call to get a list of your weak answers and what was missing. Your next mock viva comes back to them.',
   },
 ]
 

@@ -85,16 +85,22 @@ export async function POST(req: NextRequest) {
     ? `You are updating a PhD student's profile.\n\nCurrent profile:\n${existingProfile}\n\nLatest session summary:\n${summary}\n\nUpdate the profile with new information learned. Keep existing facts. ${styleRule} Use markdown. Be concise (under 300 words). Output only the updated profile.`
     : `You are creating a PhD student's profile from their first study session.\n\nSession summary:\n${summary}\n\nCreate a profile using these sections: **Project**, **Current phase**, **Goals**, **Recurring blockers**, **Learning style**. ${styleRule} Use [unknown] for anything not yet clear. Output only the profile markdown.`
 
-  const profileRes = await client.messages.create({
-    model: SUMMARY_MODEL,
-    max_tokens: 400,
-    messages: [{ role: 'user', content: profilePrompt }],
-  })
+  // The notes are already saved, so a failure here must not make the client retry
+  // and store the same session twice. The profile catches up after the next one.
+  try {
+    const profileRes = await client.messages.create({
+      model: SUMMARY_MODEL,
+      max_tokens: 400,
+      messages: [{ role: 'user', content: profilePrompt }],
+    })
 
-  const updatedProfile =
-    profileRes.content[0].type === 'text' ? profileRes.content[0].text : existingProfile
+    const updatedProfile =
+      profileRes.content[0].type === 'text' ? profileRes.content[0].text : existingProfile
 
-  if (updatedProfile) setProfile(effectiveUserId, updatedProfile)
+    if (updatedProfile) setProfile(effectiveUserId, updatedProfile)
+  } catch (err) {
+    console.error('[summarize] profile update failed', err)
+  }
 
   return Response.json({ ok: true })
 }
